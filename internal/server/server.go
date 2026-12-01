@@ -60,6 +60,8 @@ type App struct {
 	OpenRegistration bool
 	// Background: servers may send silent pushes ("background": true) that only wake the app.
 	Background bool
+	// LiveUpdatesOff refuses live updates (config live_updates: false). The zero value keeps them on, as before.
+	LiveUpdatesOff bool
 }
 
 type Server struct {
@@ -387,6 +389,9 @@ func (s *Server) validate(key store.Key, req *Request) (*App, *httpError) {
 	if req.Live != nil {
 		if req.Background {
 			return nil, &httpError{http.StatusBadRequest, "a message is either live or background"}
+		}
+		if app.LiveUpdatesOff {
+			return nil, &httpError{http.StatusForbidden, "live updates are off for this app"}
 		}
 		if herr := s.validateLive(req); herr != nil {
 			return nil, herr

@@ -45,3 +45,4 @@ apps:
     # media: true                              # servers may upload private images (needs media.base_url)
     # open_registration: true                  # any server may get a public key (templates only, daily quota)
     # background: true                         # servers may send silent pushes that only wake the app
+    # live_updates: false                      # refuse live updates (event "live"), on when absent

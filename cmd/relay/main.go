@@ -103,7 +103,7 @@ func buildApps(ctx context.Context, cfg *config.Config) (map[string]*server.App,
 		}
 		app := &server.App{Templates: set, FreeText: ac.FreeText, Senders: map[string]push.Sender{},
 			ImageDomains: ac.ImageDomains, Media: ac.Media, OpenRegistration: ac.OpenRegistration,
-			Background: ac.Background}
+			Background: ac.Background, LiveUpdatesOff: !ac.LiveUpdatesOn()}
 		if ac.APNs != nil {
 			pem, err := os.ReadFile(ac.APNs.KeyFile)
 			if err != nil {
@@ -144,8 +144,8 @@ func check(path string) error {
 		return err
 	}
 	for name, a := range apps {
-		fmt.Printf("app %s: %d events, free_text %v, platforms %d, image domains %d, media %v, open registration %v, background %v\n",
-			name, len(a.Templates.Events), a.FreeText, len(a.Senders), len(a.ImageDomains), a.Media, a.OpenRegistration, a.Background)
+		fmt.Printf("app %s: %d events, free_text %v, platforms %d, image domains %d, media %v, open registration %v, background %v, live updates %v\n",
+			name, len(a.Templates.Events), a.FreeText, len(a.Senders), len(a.ImageDomains), a.Media, a.OpenRegistration, a.Background, !a.LiveUpdatesOff)
 	}
 	fmt.Println("config ok")
 	return nil

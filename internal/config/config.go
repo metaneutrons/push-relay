@@ -75,7 +75,13 @@ type App struct {
 	// Background lets this app's servers send silent pushes (`"background": true`) that only wake the app.
 	// Off by default. They carry no text, so public keys may send them too.
 	Background bool `yaml:"background"`
+	// LiveUpdates allows live updates ("event": "live") for this app. On when absent, as before;
+	// `live_updates: false` refuses them, for apps that have no Live Activity or ongoing notification.
+	LiveUpdates *bool `yaml:"live_updates"`
 }
+
+// LiveUpdatesOn reports whether the app accepts live updates (on unless live_updates: false).
+func (a App) LiveUpdatesOn() bool { return a.LiveUpdates == nil || *a.LiveUpdates }
 
 type APNs struct {
 	BundleID string `yaml:"bundle_id"`
