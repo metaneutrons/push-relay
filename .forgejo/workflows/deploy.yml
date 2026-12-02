@@ -1,0 +1,151 @@
+name: Deploy to picard
+
+# Manual only. Run it after a release (the tag vX.Y.Z-mn.N that "Release" turned into an image):
+# Actions, Deploy to picard, Run workflow, version X.Y.Z-mn.N.
+#
+# It pins the image of that release by digest, replaces the compose project `push-relay` on picard
+# (deploy/picard/compose.yaml) and checks that the relay container runs exactly that digest and that
+# https://push.metaneutrons.cc/healthz answers. If the check fails, the digest that was verified last
+# (the registry tag `picard-verified`) is put back and the run is red. A passed check moves `picard-verified`.
+#
+# The project itself, its folders, the relay configuration and the APNs key are set up once by hand,
+# see deploy/picard/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release to run on picard: the image tag without the v, for example 1.1.0-mn.1'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-picard
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Update push-relay on picard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE_NAME: git.schmieder.eu/fabian/push-relay
+      PICARD_HOST: 192.168.2.5
+      PUBLIC_URL: https://push.metaneutrons.cc
+      VERSION: ${{ inputs.version }}
+      UGOS_CLI_VERSION: 0.27.1
+      UGOS_CLI_SHA256: c24f5f3a9c7fe93c4cb2e0a48d114a2a3258bb3196d0b90143356de8e8eb6703
+    steps:
+      - name: Check the version
+        run: |
+          printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-mn\.[0-9]+$' \
+            || { echo "The version must look like 1.1.0-mn.1 (the tag without the v), not: $VERSION"; exit 1; }
+
+      - name: Checkout the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/v${{ inputs.version }}
+          persist-credentials: false
+
+      - name: Install Docker CLI and jq
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends jq python3
+          apt-get install -y --no-install-recommends docker-cli || apt-get install -y --no-install-recommends docker.io
+          docker version --format '{{.Client.Version}}'
+
+      - name: Resolve the image
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          set -eu
+          printf '%s' "$REGISTRY_TOKEN" | docker login git.schmieder.eu -u fabian --password-stdin
+          docker pull "${IMAGE_NAME}:${VERSION}"
+          image=$(docker inspect --format '{{index .RepoDigests 0}}' "${IMAGE_NAME}:${VERSION}")
+          case "$image" in "$IMAGE_NAME"@sha256:*) ;; *) echo "Unexpected image reference: $image"; exit 1 ;; esac
+          echo "PUSH_RELAY_IMAGE=$image" >> "$GITHUB_ENV"
+          echo "Release image: $image"
+          if docker pull "${IMAGE_NAME}:picard-verified"; then
+            previous=$(docker inspect --format '{{index .RepoDigests 0}}' "${IMAGE_NAME}:picard-verified")
+            echo "ROLLBACK_IMAGE=$previous" >> "$GITHUB_ENV"
+            echo "Last verified on picard: $previous"
+          else
+            echo "No verified deployment yet, there is nothing to roll back to."
+          fi
+
+      - name: Install pinned ugos-cli
+        run: |
+          archive="${RUNNER_TEMP}/ugos-cli.tar.gz"
+          curl --fail --location --silent --show-error --retry 2 \
+            --output "$archive" \
+            "https://github.com/metaneutrons/ugos-cli/releases/download/v${UGOS_CLI_VERSION}/ugos-cli-x86_64-unknown-linux-gnu.tar.gz"
+          printf '%s  %s\n' "$UGOS_CLI_SHA256" "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "${RUNNER_TEMP}" ugos-cli
+          install -m 0755 "${RUNNER_TEMP}/ugos-cli" /usr/local/bin/ugos-cli
+          ugos-cli --version
+
+      - name: Replace the project on picard and check it
+        env:
+          UGOS_USER: ${{ secrets.UGOS_USER }}
+          UGOS_PASSWORD: ${{ secrets.UGOS_PASSWORD }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          set -eu
+          ugos() { ugos-cli --host "$PICARD_HOST" --no-cache --tls-trust-new "$@"; }
+
+          # The pinned subnet of the project must not overlap any other Docker network on picard (the router's
+          # networks are outside 10.200.0.0/16 by construction, see check_subnet.py).
+          ugos docker network-ls -o json > "$RUNNER_TEMP/networks.json"
+          python3 deploy/picard/check_subnet.py deploy/picard/compose.yaml "$RUNNER_TEMP/networks.json"
+
+          deploy_image() {
+            sed "s|PUSH_RELAY_IMAGE|$1|" deploy/picard/compose.yaml > "$RUNNER_TEMP/push-relay-compose.yaml"
+            ugos docker project-update --file "$RUNNER_TEMP/push-relay-compose.yaml" --pull push-relay
+          }
+
+          # The image the relay container runs, as it was referenced (a digest), empty while there is none.
+          running_image() {
+            page=1
+            while [ "$page" -le 10 ]; do
+              out=$(ugos docker ps -o json --page "$page") || return 0
+              image=$(printf '%s' "$out" | jq -r '[.[] | select(.name | startswith("push-relay-relay"))] | first | .image // empty')
+              if [ -n "$image" ]; then printf '%s' "$image"; return 0; fi
+              [ "$(printf '%s' "$out" | jq 'length')" -lt 50 ] && return 0
+              page=$((page + 1))
+            done
+          }
+
+          # The expected digest runs and the public address answers.
+          healthy() {
+            expected="$1"
+            for _ in $(seq 1 25); do
+              current=$(running_image || true)
+              code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "$PUBLIC_URL/healthz" || true)
+              if [ "$current" = "$expected" ] && [ "$code" = 200 ]; then return 0; fi
+              sleep 3
+            done
+            echo "Not healthy: container runs '${current:-nothing}', expected '$expected', /healthz answered '${code:-nothing}'."
+            return 1
+          }
+
+          if deploy_image "$PUSH_RELAY_IMAGE" && healthy "$PUSH_RELAY_IMAGE"; then
+            printf '%s' "$REGISTRY_TOKEN" | docker login git.schmieder.eu -u fabian --password-stdin
+            docker tag "${IMAGE_NAME}:${VERSION}" "${IMAGE_NAME}:picard-verified"
+            docker push "${IMAGE_NAME}:picard-verified"
+            {
+              echo "### push-relay $VERSION runs on picard"
+              echo
+              echo "Image: \`$PUSH_RELAY_IMAGE\`"
+              echo
+              echo "Checked: the container runs this digest and \`$PUBLIC_URL/healthz\` answers 200."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            if [ -n "${ROLLBACK_IMAGE:-}" ]; then
+              echo "Putting back $ROLLBACK_IMAGE"
+              deploy_image "$ROLLBACK_IMAGE"
+              healthy "$ROLLBACK_IMAGE" || echo "The previous version did not come back healthy either, look at picard."
+            fi
+            exit 1
+          fi

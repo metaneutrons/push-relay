@@ -1,0 +1,25 @@
+# Relay configuration for picard: copy to /volume1/docker/push-relay/config/relay.yaml.
+# No secret in here: the APNs key is a file under /secrets, the keys of the servers are in the database.
+listen: ":8080"
+admin_listen: ":9090"      # /metrics only, no route to it
+db: /data/relay.db
+
+limits:
+  key_rate: 5              # requests per second per server key
+  key_burst: 50
+  token_per_minute: 10     # pushes per minute per device token
+  daily_quota: 0           # pushes per key per UTC day, 0 = unlimited
+
+registration:
+  closed: true             # every server key is added by hand: relay keys add -app aidesk -name "<server>"
+
+apps:
+  aidesk:
+    background: true       # silent wake-ups ("workspace.changed"), no text reaches the phone
+    live_updates: false    # aidesk has no Live Activities
+    templates: /config/templates/aidesk.yaml
+    apns:
+      bundle_id: cc.metaneutrons.aidesk
+      team_id: 8G3LU55L9C
+      key_id: 6X3W27J39K
+      key_file: /secrets/apns/AuthKey_6X3W27J39K.p8
