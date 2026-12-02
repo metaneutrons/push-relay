@@ -1,0 +1,42 @@
+# The compose project `push-relay` on picard (UGOS, /volume1/docker/push-relay). The workflow "Deploy to picard"
+# replaces PUSH_RELAY_IMAGE with git.schmieder.eu/fabian/push-relay@sha256:<digest> and runs `ugos-cli docker project-update`.
+# Setup by hand, once: deploy/picard/README.md.
+name: push-relay
+services:
+  relay:
+    image: PUSH_RELAY_IMAGE
+    restart: always
+    # picard: the shares carry ACLs that lock out other uids; fabian:admin can read the config and write the data
+    user: "1000:10"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - /volume1/docker/push-relay/config:/config:ro
+      - /volume1/docker/push-relay/secrets:/secrets:ro
+      - /volume1/docker/push-relay/data:/data
+    # No published port. The tunnel below reaches the relay at relay:8080; the metrics on :9090 stay inside the
+    # project network and have no route.
+  tunnel:
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    restart: always
+    command: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
+    environment:
+      # From /volume1/docker/push-relay/.env (mode 600), never from this file.
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [relay]
+networks:
+  # picard: a fixed range, Docker otherwise hands out 192.168.16.0/20 and cuts off the Trusted VLAN
+  # (infrastructure PITFALLS 2026-11-09). Next free after aidesk and the others: see NAMING.md.
+  default:
+    ipam:
+      config:
+        - subnet: 10.200.144.0/24

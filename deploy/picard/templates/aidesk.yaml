@@ -1,0 +1,6 @@
+# The events aidesk sends. A background push (background: true) carries no text, but its event must exist here.
+events:
+  workspace.changed:
+    category: workspace
+    en: { title: "aidesk", body: "Your workspace has changed." }
+    de: { title: "aidesk", body: "Dein Arbeitsbereich hat sich geändert." }

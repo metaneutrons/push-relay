@@ -1,0 +1,69 @@
+name: Release
+
+# A release is a tag `vX.Y.Z-mn.N` on the integration branch (X.Y.Z is the upstream version it is based on, N counts
+# our builds of it): `git tag v1.1.0-mn.1 && git push origin v1.1.0-mn.1`. The workflow builds the image and pushes
+# it to the container registry of this Forgejo only: git.schmieder.eu/fabian/push-relay:X.Y.Z-mn.N. Nothing goes to
+# GitHub (it is a push mirror of this repository, with Actions switched off).
+# Running the release on picard is a separate, manual step: the workflow "Deploy to picard".
+on:
+  push:
+    tags: ['v*-mn.*']
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and publish the image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE_NAME: git.schmieder.eu/fabian/push-relay
+    steps:
+      - name: Checkout with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-mn\.[0-9]+$' \
+            || { echo "The tag $GITHUB_REF_NAME is not of the form vX.Y.Z-mn.N"; exit 1; }
+          # Only what is on the integration branch is released.
+          git merge-base --is-ancestor "$GITHUB_SHA" "origin/metaneutrons" \
+            || { echo "$GITHUB_SHA is not on the metaneutrons branch"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install Docker CLI
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends docker-cli || apt-get install -y --no-install-recommends docker.io
+          docker version --format '{{.Client.Version}}'
+
+      - name: Log in to the container registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login git.schmieder.eu -u fabian --password-stdin
+
+      - name: Build and push
+        run: |
+          set -eu
+          docker build \
+            --label "org.opencontainers.image.source=https://git.schmieder.eu/fabian/push-relay" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --tag "${IMAGE_NAME}:${VERSION}" .
+          docker push "${IMAGE_NAME}:${VERSION}"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${IMAGE_NAME}:${VERSION}")
+          case "$digest" in "$IMAGE_NAME"@sha256:*) ;; *) echo "Unexpected digest: $digest"; exit 1 ;; esac
+          {
+            echo "### push-relay $VERSION"
+            echo
+            echo "Image: \`$digest\`"
+            echo
+            echo "Commit: \`$GITHUB_SHA\`"
+            echo
+            echo "Run it on picard: Actions, Deploy to picard, version \`$VERSION\`."
+          } >> "$GITHUB_STEP_SUMMARY"
