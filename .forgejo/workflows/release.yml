@@ -39,8 +39,9 @@ jobs:
       - name: Install Docker CLI
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends docker-cli || apt-get install -y --no-install-recommends docker.io
+          apt-get install -y --no-install-recommends docker-cli docker-buildx || apt-get install -y --no-install-recommends docker.io docker-buildx
           docker version --format '{{.Client.Version}}'
+          docker buildx version
 
       - name: Log in to the container registry
         env:

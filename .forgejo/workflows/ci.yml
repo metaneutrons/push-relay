@@ -60,11 +60,12 @@ jobs:
       - name: Install Docker CLI
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends docker-cli || apt-get install -y --no-install-recommends docker.io
+          apt-get install -y --no-install-recommends docker-cli docker-buildx || apt-get install -y --no-install-recommends docker.io docker-buildx
           docker version --format '{{.Client.Version}}'
+          docker buildx version
 
       # The Dockerfile uses `FROM --platform=$BUILDPLATFORM`, which only BuildKit defines; the CLI of the runner
-      # image builds with the classic builder unless it is asked not to.
+      # image builds with the classic builder unless it is asked not to, and BuildKit needs the buildx plugin.
       - name: Build the image
         env:
           DOCKER_BUILDKIT: '1'
