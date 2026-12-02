@@ -71,7 +71,6 @@ Still to do: point the aidesk server at it (`PUSH_RELAY_URL=https://push.metaneu
 `APNS_PRIVATE_KEY`) once an aidesk release contains the relay client, and get Apple to accept the APNs key (a probe with a
 fake device token currently answers `InvalidProviderToken`).
 
-## Not verified
+## Verified
 
-The workflows were checked with `actionlint` and their steps run on the Forgejo runners, but the workflow "Deploy to picard" has
-not run yet; the first deployment was done by hand.
+On 2026-12-02 the workflow "Deploy to picard" ran once with `1.1.0-mn.1` (the version that was already running): it checked the subnet against the live Docker networks, updated the project, found the container on the release digest and `https://push.metaneutrons.cc/healthz` at 200, and moved the registry tag `picard-verified`. A deployment of a different version and the rollback path (a failed check puts `picard-verified` back) have not been exercised.
