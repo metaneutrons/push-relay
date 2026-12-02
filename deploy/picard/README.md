@@ -52,25 +52,26 @@ check puts the last `picard-verified` back and leaves the run red.
 Repository secrets used: `REGISTRY_TOKEN` (registry push token of `fabian`), `UGOS_USER` and `UGOS_PASSWORD` (the NAS
 account, as for the Continuum workflow).
 
-## Set up once (not done yet)
+## Set up once (done 2026-12-02)
 
-Needs a go from the owner: it creates the public name and a tunnel route.
+Done by hand with a go from the owner; the facts are in the infrastructure repository (`services/push-relay.md`):
 
-1. Folders and files on picard as above (`chown -R 1000:10`; config and key readable by that user).
-2. Cloudflare: a tunnel `push-relay` with the ingress `push.metaneutrons.cc` to `http://relay:8080`, **restricted to the
-   paths of the API** (`^/(v1|m)/` plus `/healthz`; never route `/metrics`), a proxied CNAME for the name, the token into
-   `.env` as `CLOUDFLARE_TUNNEL_TOKEN`.
-3. The network is pinned to `10.200.4.0/24` (inside `10.200.0.0/16`, which no CCR2004 network uses). Record it in the
-   infrastructure `NAMING.md` when the project is created. `check_subnet.py` refuses a subnet outside the range in CI and
-   a subnet that another Docker network on picard already uses before every deploy.
-4. Create the project once with an image that a release produced: replace `PUSH_RELAY_IMAGE` in `compose.yaml` and run
-   `ugos-cli --host 192.168.2.5 docker project-create --file <that file> push-relay`. After that the workflow updates it.
-5. `relay check` inside the container, then a key for a server:
-   `docker exec push-relay-relay-1 /relay keys add -app aidesk -name "aidesk picard"`.
-6. Point the aidesk server at it: `PUSH_RELAY_URL=https://push.metaneutrons.cc`, `PUSH_RELAY_KEY=<that key>`, and remove
-   `APNS_PRIVATE_KEY` from its environment.
+1. Folders and files on picard as above.
+2. Cloudflare tunnel `push-relay` with the ingress `push.metaneutrons.cc` to `http://relay:8080`, restricted to
+   `^/(v1/push(/batch)?|healthz)$` (add paths when a feature needs them; never route `/metrics`), proxied CNAME `push`,
+   token in `.env` as `CLOUDFLARE_TUNNEL_TOKEN`.
+3. Network pinned to `10.200.4.0/24`; `check_subnet.py` refuses a subnet outside `10.200.0.0/16` in CI and one that
+   another Docker network on picard uses before every deploy.
+4. Project created with the image of `v1.1.0-mn.1`: `ugos-cli --host 192.168.2.5 docker project-create --file <compose with the digest> push-relay`,
+   then `project-start` twice (the first start leaves the containers in `Created`). After that the workflow updates it.
+5. `relay check`, then a key per server: `docker exec push-relay-relay-1 /relay keys add -app aidesk -name "<server>" -config /config/relay.yaml`
+   (shown once, keep it in fnox).
+
+Still to do: point the aidesk server at it (`PUSH_RELAY_URL=https://push.metaneutrons.cc`, `PUSH_RELAY_KEY`, remove
+`APNS_PRIVATE_KEY`) once an aidesk release contains the relay client, and get Apple to accept the APNs key (a probe with a
+fake device token currently answers `InvalidProviderToken`).
 
 ## Not verified
 
-The workflows were checked with `actionlint` and their steps run on the Forgejo runners, but a deployment to picard has
-not been run: the project does not exist yet.
+The workflows were checked with `actionlint` and their steps run on the Forgejo runners, but the workflow "Deploy to picard" has
+not run yet; the first deployment was done by hand.
