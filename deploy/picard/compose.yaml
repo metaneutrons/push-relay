@@ -35,8 +35,9 @@ services:
     depends_on: [relay]
 networks:
   # picard: a fixed range, Docker otherwise hands out 192.168.16.0/20 and cuts off the Trusted VLAN
-  # (infrastructure PITFALLS 2026-11-09). Next free after aidesk and the others: see NAMING.md.
+  # (infrastructure PITFALLS 2026-11-09). 10.200.0.0/16 overlaps no network of the CCR2004; which /24 inside it is
+  # free is checked by deploy/picard/check_subnet.py (CI and deploy), the allocation table is in NAMING.md.
   default:
     ipam:
       config:
-        - subnet: 10.200.144.0/24
+        - subnet: 10.200.4.0/24

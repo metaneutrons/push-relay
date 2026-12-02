@@ -7,6 +7,7 @@ workflows run; the relay itself is the code of this repository.
 | File | Use |
 |---|---|
 | `compose.yaml` | The compose project `push-relay` (relay and Cloudflare tunnel). `PUSH_RELAY_IMAGE` is replaced by the workflow |
+| `check_subnet.py` | Guard for the pinned subnet (static in CI, live against picard before a deploy) |
 | `relay.yaml` | The relay configuration, no secret in it |
 | `templates/aidesk.yaml` | The events aidesk sends |
 
@@ -59,7 +60,9 @@ Needs a go from the owner: it creates the public name and a tunnel route.
 2. Cloudflare: a tunnel `push-relay` with the ingress `push.metaneutrons.cc` to `http://relay:8080`, **restricted to the
    paths of the API** (`^/(v1|m)/` plus `/healthz`; never route `/metrics`), a proxied CNAME for the name, the token into
    `.env` as `CLOUDFLARE_TUNNEL_TOKEN`.
-3. Reserve `10.200.144.0/24` in the infrastructure `NAMING.md`.
+3. The network is pinned to `10.200.4.0/24` (inside `10.200.0.0/16`, which no CCR2004 network uses). Record it in the
+   infrastructure `NAMING.md` when the project is created. `check_subnet.py` refuses a subnet outside the range in CI and
+   a subnet that another Docker network on picard already uses before every deploy.
 4. Create the project once with an image that a release produced: replace `PUSH_RELAY_IMAGE` in `compose.yaml` and run
    `ugos-cli --host 192.168.2.5 docker project-create --file <that file> push-relay`. After that the workflow updates it.
 5. `relay check` inside the container, then a key for a server:

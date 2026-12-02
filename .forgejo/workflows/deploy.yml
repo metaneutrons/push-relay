@@ -52,7 +52,7 @@ jobs:
       - name: Install Docker CLI and jq
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends jq
+          apt-get install -y --no-install-recommends jq python3
           apt-get install -y --no-install-recommends docker-cli || apt-get install -y --no-install-recommends docker.io
           docker version --format '{{.Client.Version}}'
 
@@ -94,6 +94,11 @@ jobs:
         run: |
           set -eu
           ugos() { ugos-cli --host "$PICARD_HOST" --no-cache --tls-trust-new "$@"; }
+
+          # The pinned subnet of the project must not overlap any other Docker network on picard (the router's
+          # networks are outside 10.200.0.0/16 by construction, see check_subnet.py).
+          ugos docker network-ls -o json > "$RUNNER_TEMP/networks.json"
+          python3 deploy/picard/check_subnet.py deploy/picard/compose.yaml "$RUNNER_TEMP/networks.json"
 
           deploy_image() {
             sed "s|PUSH_RELAY_IMAGE|$1|" deploy/picard/compose.yaml > "$RUNNER_TEMP/push-relay-compose.yaml"

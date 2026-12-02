@@ -71,9 +71,26 @@ jobs:
           DOCKER_BUILDKIT: '1'
         run: docker build --tag push-relay:ci .
 
+  deploy-config:
+    name: Deploy files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The pinned network of the project on picard has to lie in 10.200.0.0/16, which no network of the router uses.
+      - name: Pinned subnet
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3
+          python3 deploy/picard/check_subnet.py deploy/picard/compose.yaml
+
   ci-success:
     name: CI Success
-    needs: [test, image]
+    needs: [test, image, deploy-config]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -81,6 +98,8 @@ jobs:
         env:
           TEST: ${{ needs.test.result }}
           IMAGE: ${{ needs.image.result }}
+          DEPLOY_CONFIG: ${{ needs.deploy-config.result }}
         run: |
           test "$TEST" = success
           test "$IMAGE" = success
+          test "$DEPLOY_CONFIG" = success
