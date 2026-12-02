@@ -63,7 +63,11 @@ jobs:
           apt-get install -y --no-install-recommends docker-cli || apt-get install -y --no-install-recommends docker.io
           docker version --format '{{.Client.Version}}'
 
+      # The Dockerfile uses `FROM --platform=$BUILDPLATFORM`, which only BuildKit defines; the CLI of the runner
+      # image builds with the classic builder unless it is asked not to.
       - name: Build the image
+        env:
+          DOCKER_BUILDKIT: '1'
         run: docker build --tag push-relay:ci .
 
   ci-success:

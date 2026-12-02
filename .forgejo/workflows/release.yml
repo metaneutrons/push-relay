@@ -47,7 +47,10 @@ jobs:
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
         run: printf '%s' "$REGISTRY_TOKEN" | docker login git.schmieder.eu -u fabian --password-stdin
 
+      # BuildKit, because the Dockerfile uses `FROM --platform=$BUILDPLATFORM`; the classic builder does not define it.
       - name: Build and push
+        env:
+          DOCKER_BUILDKIT: '1'
         run: |
           set -eu
           docker build \
