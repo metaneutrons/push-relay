@@ -20,6 +20,6 @@ apps:
     templates: /config/templates/aidesk.yaml
     apns:
       bundle_id: cc.metaneutrons.aidesk
-      team_id: 8G3LU55L9C
+      team_id: 898G35U5LW
       key_id: 6X3W27J39K
       key_file: /secrets/apns/AuthKey_6X3W27J39K.p8
