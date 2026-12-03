@@ -9,7 +9,7 @@ workflows run; the relay itself is the code of this repository.
 | `compose.yaml` | The compose project `push-relay` (relay and Cloudflare tunnel). `PUSH_RELAY_IMAGE` is replaced by the workflow |
 | `check_subnet.py` | Guard for the pinned subnet (static in CI, live against picard before a deploy) |
 | `relay.yaml` | The relay configuration, no secret in it |
-| `templates/aidesk.yaml` | The events aidesk sends |
+| `aidesk` catalog pin in `relay.yaml` | The AIdesk-owned message keys and translations |
 
 ## Where things are
 
@@ -21,11 +21,13 @@ On picard, `/volume1/docker/push-relay` (owner `fabian:admin`):
 
 ```
 config/relay.yaml            from deploy/picard/relay.yaml
-config/templates/aidesk.yaml from deploy/picard/templates/aidesk.yaml
+config/catalogs/aidesk-v1-a757761b.json   staged from the pinned AIdesk commit
 secrets/apns/AuthKey_6X3W27J39K.p8   the APNs key (mode 600), from fnox AIDESK_APNS_PRIVATE_KEY
 data/                        relay.db (SQLite: the keys of the servers, quotas)
 .env                         CLOUDFLARE_TUNNEL_TOKEN (mode 600)
 ```
+
+Stage the catalog with `relay stage-catalog -app aidesk -config <deployment-config>` on a host with Git before copying the verified file into the mounted config directory. Set `localization_catalog.file` to an absolute staging path when running locally. Keep the configured repository, commit, path and SHA-256 identical. Run `relay check` against the final mounted configuration before starting the new relay. Activate this config with the AIdesk backend and Apple app that use the same pin.
 
 ## Release
 

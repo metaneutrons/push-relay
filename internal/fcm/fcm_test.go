@@ -144,3 +144,20 @@ func TestStalledTokenOrFCMEndpointTimesOut(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalizedAlertPayload(t *testing.T) {
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var raw json.RawMessage
+		json.NewDecoder(r.Body).Decode(&raw)
+		body = string(raw)
+	}))
+	defer srv.Close()
+	c := NewWithClient("proj", srv.URL, srv.Client())
+	got := c.Send(context.Background(), push.Message{Token: "tok", Title: "Desk", BodyKey: "push_new_ticket",
+		BodyArgs: []string{"42", "Support"}, Event: "desk.push.new_ticket", ID: "notice-1", Category: "inbox"})
+	want := `{"message":{"token":"tok","data":{"event":"desk.push.new_ticket","id":"notice-1"},"android":{"priority":"high","notification":{"channel_id":"inbox","tag":"notice-1","title":"Desk","body_loc_key":"push_new_ticket","body_loc_args":["42","Support"]},"ttl":"86400s"}}}`
+	if got.Status != push.Sent || body != want {
+		t.Fatalf("unexpected FCM result %v or payload %s", got.Status, body)
+	}
+}

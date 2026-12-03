@@ -23,9 +23,13 @@ registration:
 apps:
   aidesk:
     open_registration: true
-    background: true       # silent wake-ups ("workspace.changed"), no text reaches the phone
     live_updates: false    # aidesk has no Live Activities
-    templates: /config/templates/aidesk.yaml
+    localization_catalog:
+      file: /config/catalogs/aidesk-v1-a757761b.json
+      repository: https://github.com/metaneutrons/aidesk.git
+      commit: 86e407f2ee6510b446f01442fd74a9311c18a0ba
+      path: config/apple-push-catalog.json
+      sha256: a757761b4f1c6e945a10a4df5c9a1f6efe35f836120318b9c0822fc768a515f7
     apns:
       bundle_id: cc.metaneutrons.aidesk
       team_id: 898G35U5LW

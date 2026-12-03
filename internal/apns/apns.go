@@ -123,12 +123,18 @@ type aps struct {
 }
 
 type alert struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	Title   string   `json:"title"`
+	Body    *string  `json:"body,omitempty"`
+	BodyKey string   `json:"loc-key,omitempty"`
+	Args    []string `json:"loc-args,omitempty"`
 }
 
 func buildPayload(m push.Message) []byte {
-	a := aps{Alert: alert{Title: m.Title, Body: m.Body}, Sound: "default", ThreadID: m.ID, InterruptionLevel: m.Level}
+	text := alert{Title: m.Title, BodyKey: m.BodyKey, Args: m.BodyArgs}
+	if m.BodyKey == "" {
+		text.Body = &m.Body
+	}
+	a := aps{Alert: text, Sound: "default", ThreadID: m.ID, InterruptionLevel: m.Level}
 	if m.Silent {
 		a.Sound = ""
 	}

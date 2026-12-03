@@ -11,6 +11,8 @@ type Message struct {
 	Body     string
 	Event    string
 	ID       string
+	BodyKey  string   // optional resource key resolved on the device
+	BodyArgs []string // ordered arguments for BodyKey
 	Category string
 	Server   string // host of the Tipsarr server the alert is about, so the app opens the right account
 
