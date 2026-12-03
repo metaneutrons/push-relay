@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Rombond/push-relay/internal/localization"
 	"gopkg.in/yaml.v3"
 )
 
@@ -63,9 +64,10 @@ type Limits struct {
 }
 
 type App struct {
-	APNs      *APNs  `yaml:"apns"`
-	FCM       *FCM   `yaml:"fcm"`
-	Templates string `yaml:"templates"` // optional file, replaces the built-in texts
+	APNs                *APNs                `yaml:"apns"`
+	FCM                 *FCM                 `yaml:"fcm"`
+	Templates           string               `yaml:"templates"` // optional file, replaces the built-in texts
+	LocalizationCatalog *localization.Source `yaml:"localization_catalog"`
 	// FreeText lets this app's servers send their own alert title and body (templates stay the fallback).
 	// Off by default: only for apps whose servers you trust, since the text reaches the phones as is.
 	FreeText bool `yaml:"free_text"`
@@ -173,6 +175,11 @@ func (c *Config) validate() error {
 		}
 		if a.FCM != nil && (a.FCM.ProjectID == "" || a.FCM.CredentialsFile == "") {
 			return fmt.Errorf("config: app %q fcm needs project_id, credentials_file", name)
+		}
+		if a.LocalizationCatalog != nil {
+			if err := a.LocalizationCatalog.Validate(); err != nil {
+				return fmt.Errorf("config: app %q: %w", name, err)
+			}
 		}
 		for _, d := range a.ImageDomains {
 			if d == "" || strings.ContainsAny(d, "/:@ ") || strings.Count(d, "*") > 1 || (strings.Contains(d, "*") && !strings.HasPrefix(d, "*.")) {

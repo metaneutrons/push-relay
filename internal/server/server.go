@@ -23,6 +23,7 @@ import (
 
 	"github.com/Rombond/push-relay/internal/config"
 	"github.com/Rombond/push-relay/internal/limit"
+	"github.com/Rombond/push-relay/internal/localization"
 	"github.com/Rombond/push-relay/internal/media"
 	"github.com/Rombond/push-relay/internal/push"
 	"github.com/Rombond/push-relay/internal/store"
@@ -50,9 +51,10 @@ const (
 
 // App is one registered application: its texts and one sender per platform ("ios", "android").
 type App struct {
-	Templates *templates.Set
-	FreeText  bool // the request may carry its own title and body, and level/sound/thread/collapse/ttl
-	Senders   map[string]push.Sender
+	Templates    *templates.Set
+	Localization *localization.Catalog
+	FreeText     bool // the request may carry its own title and body, and level/sound/thread/collapse/ttl
+	Senders      map[string]push.Sender
 	// ImageDomains: hosts an `image` URL may use ("cdn.example.org" or "*.example.org"). Media: may upload images.
 	ImageDomains []string
 	Media        bool
@@ -126,16 +128,18 @@ func (s *Server) Handler() http.Handler {
 
 // Request is the fixed message shape. Unknown fields are rejected.
 type Request struct {
-	App      string `json:"app"`
-	Platform string `json:"platform"`
-	Token    string `json:"token"`
-	Sandbox  bool   `json:"sandbox"`
-	Event    string `json:"event"`
-	ID       string `json:"id"`
-	Lang     string `json:"lang"`
-	Server   string `json:"server"` // optional: host (and port) of the Tipsarr server
-	Title    string `json:"title"`  // optional, only for apps with free_text: replaces the template title
-	Body     string `json:"body"`   // optional, only for apps with free_text: replaces the template body
+	App            string                     `json:"app"`
+	Platform       string                     `json:"platform"`
+	Token          string                     `json:"token"`
+	Sandbox        bool                       `json:"sandbox"`
+	Event          string                     `json:"event"`
+	ID             string                     `json:"id"`
+	Lang           string                     `json:"lang"`
+	CatalogVersion *int                       `json:"catalogVersion"`
+	Parameters     map[string]json.RawMessage `json:"parameters"`
+	Server         string                     `json:"server"` // optional: host (and port) of the Tipsarr server
+	Title          string                     `json:"title"`  // optional, only for apps with free_text: replaces the template title
+	Body           string                     `json:"body"`   // optional, only for apps with free_text: replaces the template body
 	// v0.3.0, all optional; absent = the v0.2.0 payload. free_text apps only, except image (allow-list).
 	Level    string `json:"level"`    // passive, active, time-sensitive
 	Sound    string `json:"sound"`    // default, none
@@ -146,7 +150,7 @@ type Request struct {
 	// v1.1.0: a live update (Live Activity / data-only) instead of an alert. Needs event "live".
 	Live *LiveRequest `json:"live"`
 	// A silent push that only wakes the app (APNs background, FCM data-only), for apps with background: true.
-	// The event must be one of the app's templates; its text is not sent.
+	// The event must be in the app’s templates or catalog.
 	Background bool `json:"background"`
 }
 
@@ -386,6 +390,19 @@ func (s *Server) validate(key store.Key, req *Request) (*App, *httpError) {
 	if req.Server != "" && !serverRe.MatchString(req.Server) {
 		return nil, &httpError{http.StatusBadRequest, "invalid server"}
 	}
+	localized := app.Localization.Has(req.Event)
+	if !localized || req.Live != nil || req.Background {
+		if req.CatalogVersion != nil || req.Parameters != nil {
+			return nil, &httpError{http.StatusBadRequest, "catalogVersion and parameters require a localized alert"}
+		}
+	} else {
+		if req.CatalogVersion == nil || *req.CatalogVersion != app.Localization.Version {
+			return nil, &httpError{http.StatusBadRequest, "localization catalog version mismatch"}
+		}
+		if req.Title != "" || req.Body != "" || req.Lang != "" {
+			return nil, &httpError{http.StatusBadRequest, "localized alerts use the device language and catalog text"}
+		}
+	}
 	if req.Live != nil {
 		if req.Background {
 			return nil, &httpError{http.StatusBadRequest, "a message is either live or background"}
@@ -566,20 +583,31 @@ func (s *Server) process(ctx context.Context, key store.Key, req Request) (push.
 	if req.Live != nil {
 		return s.processLive(ctx, key, app, req)
 	}
-	text, category, ok := app.Templates.Lookup(req.Event, req.Lang)
-	if !ok {
-		return push.Result{}, &httpError{http.StatusBadRequest, "unknown event"}
-	}
-	title, body := text.Title, text.Body
-	if req.Background {
-		title, body = "", "" // nothing is shown: the event name only tells the app what to fetch
-	} else if freeText(app, key) {
-		// Never logged below: only who sent it and which device it went to.
-		if t := cleanText(req.Title, maxTitleRunes); t != "" {
-			title = t
+	var title, body, category, bodyKey string
+	var bodyArgs []string
+	if app.Localization.Has(req.Event) && !req.Background {
+		var err error
+		bodyKey, bodyArgs, err = app.Localization.Resolve(req.Event, req.Platform, req.Parameters)
+		if err != nil {
+			return push.Result{}, &httpError{http.StatusBadRequest, err.Error()}
 		}
-		if b := cleanText(req.Body, maxBodyRunes); b != "" {
-			body = b
+		title, category = app.Localization.Title, app.Localization.Category
+	} else {
+		text, eventCategory, ok := app.Templates.Lookup(req.Event, req.Lang)
+		if !ok && !(req.Background && app.Localization.Has(req.Event)) {
+			return push.Result{}, &httpError{http.StatusBadRequest, "unknown event"}
+		}
+		category = eventCategory
+		if !req.Background {
+			title, body = text.Title, text.Body
+			if freeText(app, key) {
+				if t := cleanText(req.Title, maxTitleRunes); t != "" {
+					title = t
+				}
+				if b := cleanText(req.Body, maxBodyRunes); b != "" {
+					body = b
+				}
+			}
 		}
 	}
 	th := tokenHash(req.Platform, req.Token)
@@ -614,7 +642,7 @@ func (s *Server) process(ctx context.Context, key store.Key, req Request) (push.
 
 	res := app.Senders[req.Platform].Send(ctx, push.Message{
 		Token: req.Token, Sandbox: req.Sandbox,
-		Title: title, Body: body,
+		Title: title, Body: body, BodyKey: bodyKey, BodyArgs: bodyArgs,
 		Event: req.Event, ID: req.ID, Category: category, Server: req.Server,
 		Level: req.Level, Silent: req.Sound == "none", Thread: req.Thread, Collapse: req.Collapse, TTL: req.TTL, Image: req.Image,
 		Background: req.Background,

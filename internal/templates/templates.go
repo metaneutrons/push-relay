@@ -58,6 +58,9 @@ func Parse(data []byte) (*Set, error) {
 
 // Lookup returns the text and category for an event. Unknown languages fall back to English.
 func (s *Set) Lookup(event, lang string) (Text, string, bool) {
+	if s == nil {
+		return Text{}, "", false
+	}
 	e, ok := s.Events[event]
 	if !ok {
 		return Text{}, "", false

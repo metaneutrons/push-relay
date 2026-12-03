@@ -186,3 +186,12 @@ func TestUnreachableIsFailed(t *testing.T) {
 		t.Fatalf("%v", res)
 	}
 }
+
+func TestLocalizedAlertPayload(t *testing.T) {
+	got := buildPayload(push.Message{Title: "Desk", BodyKey: "desk.push.new_ticket",
+		BodyArgs: []string{"42", "Support"}, Event: "desk.push.new_ticket", ID: "notice-1"})
+	want := `{"aps":{"alert":{"title":"Desk","loc-key":"desk.push.new_ticket","loc-args":["42","Support"]},"sound":"default","thread-id":"notice-1"},"event":"desk.push.new_ticket","id":"notice-1"}`
+	if string(got) != want {
+		t.Fatalf("unexpected APNs payload: %s", got)
+	}
+}

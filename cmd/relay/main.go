@@ -17,6 +17,7 @@ import (
 	"github.com/Rombond/push-relay/internal/apns"
 	"github.com/Rombond/push-relay/internal/config"
 	"github.com/Rombond/push-relay/internal/fcm"
+	"github.com/Rombond/push-relay/internal/localization"
 	"github.com/Rombond/push-relay/internal/media"
 	"github.com/Rombond/push-relay/internal/push"
 	"github.com/Rombond/push-relay/internal/server"
@@ -45,6 +46,15 @@ func main() {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}
+	case "stage-catalog":
+		fs := flag.NewFlagSet("stage-catalog", flag.ExitOnError)
+		path := fs.String("config", envOr("RELAY_CONFIG", "/config/relay.yaml"), "config file")
+		app := fs.String("app", "", "app identifier")
+		fs.Parse(os.Args[2:])
+		if err := stageCatalog(*path, *app); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
 	case "registration":
 		if err := registration(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
@@ -63,7 +73,8 @@ func main() {
 func usage() {
 	fmt.Fprint(os.Stderr, `usage:
   relay serve [-config relay.yaml]
-  relay check [-config relay.yaml]     validate config, templates and credential files, then exit
+  relay check [-config relay.yaml]     validate config, catalogs, templates and credential files
+  relay stage-catalog -app <app> [-config relay.yaml]   fetch and verify the configured catalog
   relay keys add  -app <app> -name <owner> [-config relay.yaml]
   relay keys list [-config relay.yaml]
   relay keys revoke <id> [-config relay.yaml]
@@ -86,7 +97,10 @@ func envOr(k, d string) string {
 func buildApps(ctx context.Context, cfg *config.Config) (map[string]*server.App, error) {
 	apps := map[string]*server.App{}
 	for name, ac := range cfg.Apps {
-		data := templates.Builtin(name)
+		var data []byte
+		if ac.LocalizationCatalog == nil {
+			data = templates.Builtin(name)
+		}
 		if ac.Templates != "" {
 			b, err := os.ReadFile(ac.Templates)
 			if err != nil {
@@ -94,14 +108,26 @@ func buildApps(ctx context.Context, cfg *config.Config) (map[string]*server.App,
 			}
 			data = b
 		}
-		if data == nil {
-			return nil, fmt.Errorf("app %s: no built-in texts, set templates: <file>", name)
+		var set *templates.Set
+		if data != nil {
+			var err error
+			set, err = templates.Parse(data)
+			if err != nil {
+				return nil, fmt.Errorf("app %s: %w", name, err)
+			}
 		}
-		set, err := templates.Parse(data)
-		if err != nil {
-			return nil, fmt.Errorf("app %s: %w", name, err)
+		var catalog *localization.Catalog
+		if ac.LocalizationCatalog != nil {
+			var err error
+			catalog, err = ac.LocalizationCatalog.Load()
+			if err != nil {
+				return nil, fmt.Errorf("app %s: %w", name, err)
+			}
 		}
-		app := &server.App{Templates: set, FreeText: ac.FreeText, Senders: map[string]push.Sender{},
+		if set == nil && catalog == nil {
+			return nil, fmt.Errorf("app %s: set templates or localization_catalog", name)
+		}
+		app := &server.App{Templates: set, Localization: catalog, FreeText: ac.FreeText, Senders: map[string]push.Sender{},
 			ImageDomains: ac.ImageDomains, Media: ac.Media, OpenRegistration: ac.OpenRegistration,
 			Background: ac.Background, LiveUpdatesOff: !ac.LiveUpdatesOn()}
 		if ac.APNs != nil {
@@ -131,6 +157,24 @@ func buildApps(ctx context.Context, cfg *config.Config) (map[string]*server.App,
 	return apps, nil
 }
 
+func stageCatalog(path, app string) error {
+	cfg, err := config.Load(path)
+	if err != nil {
+		return err
+	}
+	if app == "" || cfg.Apps[app] == nil || cfg.Apps[app].LocalizationCatalog == nil {
+		return fmt.Errorf("select an app with localization_catalog using -app")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	source := cfg.Apps[app].LocalizationCatalog
+	if err := source.Stage(ctx); err != nil {
+		return err
+	}
+	fmt.Printf("Staged catalog for %s from %s at %s\n", app, source.Commit, source.File)
+	return nil
+}
+
 // check loads everything serve would, without opening the database or listening: run it before a restart.
 func check(path string) error {
 	cfg, err := config.Load(path)
@@ -144,8 +188,15 @@ func check(path string) error {
 		return err
 	}
 	for name, a := range apps {
+		eventCount := 0
+		if a.Templates != nil {
+			eventCount += len(a.Templates.Events)
+		}
+		if a.Localization != nil {
+			eventCount += len(a.Localization.Messages)
+		}
 		fmt.Printf("app %s: %d events, free_text %v, platforms %d, image domains %d, media %v, open registration %v, background %v, live updates %v\n",
-			name, len(a.Templates.Events), a.FreeText, len(a.Senders), len(a.ImageDomains), a.Media, a.OpenRegistration, a.Background, !a.LiveUpdatesOff)
+			name, eventCount, a.FreeText, len(a.Senders), len(a.ImageDomains), a.Media, a.OpenRegistration, a.Background, !a.LiveUpdatesOff)
 	}
 	fmt.Println("config ok")
 	return nil

@@ -55,7 +55,7 @@ type sendBody struct {
 
 type message struct {
 	Token        string            `json:"token"`
-	Notification notification      `json:"notification"`
+	Notification *notification     `json:"notification,omitempty"`
 	Data         map[string]string `json:"data"`
 	Android      android           `json:"android"`
 }
@@ -75,9 +75,13 @@ type android struct {
 }
 
 type androidNotif struct {
-	ChannelID            string `json:"channel_id"`
-	Tag                  string `json:"tag,omitempty"`
-	NotificationPriority string `json:"notification_priority,omitempty"`
+	ChannelID            string   `json:"channel_id,omitempty"`
+	Tag                  string   `json:"tag,omitempty"`
+	NotificationPriority string   `json:"notification_priority,omitempty"`
+	Title                string   `json:"title,omitempty"`
+	BodyKey              string   `json:"body_loc_key,omitempty"`
+	BodyArgs             []string `json:"body_loc_args,omitempty"`
+	Image                string   `json:"image,omitempty"`
 }
 
 func data(m push.Message) map[string]string {
@@ -181,11 +185,17 @@ func buildBackground(m push.Message) []byte {
 }
 
 func (c *Client) Send(ctx context.Context, m push.Message) push.Result {
+	a := buildAndroid(m)
+	text := &notification{Title: m.Title, Body: m.Body, Image: m.Image}
+	if m.BodyKey != "" {
+		text = nil
+		a.Notification.Title = m.Title
+		a.Notification.BodyKey = m.BodyKey
+		a.Notification.BodyArgs = m.BodyArgs
+		a.Notification.Image = m.Image
+	}
 	body, _ := json.Marshal(sendBody{Message: message{
-		Token:        m.Token,
-		Notification: notification{Title: m.Title, Body: m.Body, Image: m.Image},
-		Data:         data(m),
-		Android:      buildAndroid(m),
+		Token: m.Token, Notification: text, Data: data(m), Android: a,
 	}})
 	if m.Live != nil {
 		body = buildLive(m)

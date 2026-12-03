@@ -97,6 +97,71 @@ The `event` must be one of the app's templates; its text is not sent. `title`, `
 - iOS: `apns-push-type: background`, priority 5 (Apple: "Always use priority 5. Using priority 10 is an error."), topic = bundle id, kept 24 h. Payload `{"aps":{"content-available":1},"event":...,"id":...,"server":...}`. The app needs the Background Modes capability with Remote notifications. Apple treats these pushes as low priority and may delay or drop them, so use an alert for anything the user must see.
 - Android: a data-only message (`event`, `id`, `server`), priority normal, TTL 24 h, `collapse_key: background` (a device that was offline gets one wake-up); the app's `FirebaseMessagingService` decides what to do.
 
+### Device-localized alerts
+
+Each app can configure a pinned notification catalog. A catalog message key is a permitted event for that app. For localized alerts the request includes the exact catalog version and optionally named parameters. Apple and Android resolve the resource in the app’s current language. Use the existing `lang` field for relay-rendered templates only.
+
+Example request fields in addition to the usual app, token, platform and ID:
+
+```json
+{
+  "event": "desk.push.new_ticket",
+  "catalogVersion": 1,
+  "parameters": { "ticketNumber": 42 }
+}
+```
+
+The app repository owns the catalog. Each event declares its translations in `messages`. The app uses that data to produce its resource files. The relay uses the keys as its allowlist and forwards each accepted key and its ordered arguments to the device.
+
+```json
+{
+  "version": 1,
+  "title": "Support Desk",
+  "category": "inbox",
+  "messages": {
+    "desk.push.new_ticket": {
+      "en": "New ticket #{ticketNumber}.",
+      "de": "Neues Ticket #{ticketNumber}."
+    }
+  },
+  "androidKeys": { "desk.push.new_ticket": "push_new_ticket" },
+  "parameters": {
+    "desk.push.new_ticket": [
+      { "name": "ticketNumber", "type": "integer", "min": 1, "max": 999999 }
+    ]
+  }
+}
+```
+
+The app’s resource generation converts placeholders to positional format specifiers such as `%1$@` on Apple and `%1$s` on Android. The order of the declaration establishes those positions. An Android resource name can be supplied in `androidKeys` or used as the event key directly. The optional `category` sets the Android notification channel for the catalog.
+
+Parameter rules accept bounded integers or an `enum` with explicit `values`. Requests with missing or extra parameters, values outside the declared set, or a different catalog version are rejected before reaching the provider. Localized alerts cannot specify their own `title`, `body` or `lang`, including for public keys. Apps that use the existing template delivery keep that behavior.
+
+#### Pin and stage the catalog
+
+For each app, record the source repository, complete commit ID, repository-relative path and SHA-256 of the file in the release configuration. Pick a distinct local filename for each pin, so the previous release can still start with its configuration.
+
+```yaml
+apps:
+  desk:
+    # Configure the platform credentials as usual.
+    localization_catalog:
+      file: /config/catalogs/desk-v1.json
+      repository: https://github.com/example/desk.git
+      commit: "<full commit ID>"
+      path: config/apple-push-catalog.json
+      sha256: "<64 lowercase hex characters>"
+```
+
+Run the following on the staging host with Git installed and the catalog directory mounted where the configuration expects it:
+
+```sh
+go run ./cmd/relay stage-catalog -config /config/relay.yaml -app desk
+go run ./cmd/relay check -config /config/relay.yaml
+```
+
+The staging command fetches only the pinned commit, extracts the file without running repository code, verifies the digest and parses the catalog before replacing the local file. At runtime, both `serve` and `check` load that local file and verify its digest again. A missing file, unexpected digest or invalid catalog stops startup. Promote the config and matching catalog together. Changing the catalog means reviewing and updating the pin. Push requests and normal startup never contact Git.
+
 ### Open registration (v0.4.0)
 
 For apps with `open_registration: true`. No authentication: the server identifies itself with an `installId`, a random id it generates once and keeps (16-128 chars `[A-Za-z0-9_-]`, 128 bits of randomness or more).
