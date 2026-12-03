@@ -51,10 +51,11 @@ const (
 
 // App is one registered application: its texts and one sender per platform ("ios", "android").
 type App struct {
-	Templates    *templates.Set
-	Localization *localization.Catalog
-	FreeText     bool // the request may carry its own title and body, and level/sound/thread/collapse/ttl
-	Senders      map[string]push.Sender
+	Templates          *templates.Set
+	Localization       *localization.Catalog
+	LocalizationSHA256 string
+	FreeText           bool // the request may carry its own title and body, and level/sound/thread/collapse/ttl
+	Senders            map[string]push.Sender
 	// ImageDomains: hosts an `image` URL may use ("cdn.example.org" or "*.example.org"). Media: may upload images.
 	ImageDomains []string
 	Media        bool
@@ -135,6 +136,7 @@ type Request struct {
 	Event          string                     `json:"event"`
 	ID             string                     `json:"id"`
 	Lang           string                     `json:"lang"`
+	CatalogSHA256  string                     `json:"catalogSha256"`
 	CatalogVersion *int                       `json:"catalogVersion"`
 	Parameters     map[string]json.RawMessage `json:"parameters"`
 	Server         string                     `json:"server"` // optional: host (and port) of the Tipsarr server
@@ -392,12 +394,15 @@ func (s *Server) validate(key store.Key, req *Request) (*App, *httpError) {
 	}
 	localized := app.Localization.Has(req.Event)
 	if !localized || req.Live != nil || req.Background {
-		if req.CatalogVersion != nil || req.Parameters != nil {
-			return nil, &httpError{http.StatusBadRequest, "catalogVersion and parameters require a localized alert"}
+		if req.CatalogVersion != nil || req.CatalogSHA256 != "" || req.Parameters != nil {
+			return nil, &httpError{http.StatusBadRequest, "catalog identity and parameters require a localized alert"}
 		}
 	} else {
 		if req.CatalogVersion == nil || *req.CatalogVersion != app.Localization.Version {
 			return nil, &httpError{http.StatusBadRequest, "localization catalog version mismatch"}
+		}
+		if req.CatalogSHA256 == "" || req.CatalogSHA256 != app.LocalizationSHA256 {
+			return nil, &httpError{http.StatusBadRequest, "localization catalog digest mismatch"}
 		}
 		if req.Title != "" || req.Body != "" || req.Lang != "" {
 			return nil, &httpError{http.StatusBadRequest, "localized alerts use the device language and catalog text"}

@@ -99,7 +99,7 @@ The `event` must be one of the app's templates; its text is not sent. `title`, `
 
 ### Device-localized alerts
 
-Each app can configure a pinned notification catalog. A catalog message key is a permitted event for that app. For localized alerts the request includes the exact catalog version and optionally named parameters. Apple and Android resolve the resource in the app’s current language. Use the existing `lang` field for relay-rendered templates only.
+Each app can configure a pinned notification catalog. A catalog message key is a permitted event for that app. For localized alerts the request includes the catalog version, SHA-256 of the original catalog file, and optionally named parameters. Apple and Android resolve the resource in the app’s current language. Use the existing `lang` field for relay-rendered templates only.
 
 Example request fields in addition to the usual app, token, platform and ID:
 
@@ -107,6 +107,7 @@ Example request fields in addition to the usual app, token, platform and ID:
 {
   "event": "desk.push.new_ticket",
   "catalogVersion": 1,
+  "catalogSha256": "<64 lowercase hex characters>",
   "parameters": { "ticketNumber": 42 }
 }
 ```
@@ -135,7 +136,7 @@ The app repository owns the catalog. Each event declares its translations in `me
 
 The app’s resource generation converts placeholders to positional format specifiers such as `%1$@` on Apple and `%1$s` on Android. The order of the declaration establishes those positions. An Android resource name can be supplied in `androidKeys` or used as the event key directly. The optional `category` sets the Android notification channel for the catalog.
 
-Parameter rules accept bounded integers or an `enum` with explicit `values`. Requests with missing or extra parameters, values outside the declared set, or a different catalog version are rejected before reaching the provider. Localized alerts cannot specify their own `title`, `body` or `lang`, including for public keys. Apps that use the existing template delivery keep that behavior.
+Parameter rules accept bounded integers or an `enum` with explicit `values`. Requests with missing or extra parameters, values outside the declared set, or a different catalog version or digest are rejected before reaching the provider. Localized alerts cannot specify their own `title`, `body` or `lang`, including for public keys. Apps that use the existing template delivery keep that behavior.
 
 #### Pin and stage the catalog
 

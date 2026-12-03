@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Rombond/push-relay/internal/config"
@@ -24,6 +25,8 @@ func TestLocalizedAlertUsesItsAppCatalogAndValidatesPublicArguments(t *testing.T
 		t.Fatal(err)
 	}
 	e.s.Apps["tipsarr"].Localization = catalog
+	digest := strings.Repeat("a", 64)
+	e.s.Apps["tipsarr"].LocalizationSHA256 = digest
 	registered, result := e.post(t, "/v1/register", "", regBody(inst1))
 	if registered.StatusCode != http.StatusCreated {
 		t.Fatalf("register: %d %v", registered.StatusCode, result)
@@ -32,24 +35,26 @@ func TestLocalizedAlertUsesItsAppCatalogAndValidatesPublicArguments(t *testing.T
 	alert := func() map[string]any {
 		return map[string]any{
 			"platform": "ios", "token": iosTok, "event": "desk.push.new_ticket", "id": "42",
-			"catalogVersion": 2,
-			"parameters":     map[string]any{"queue": "Support", "ticketNumber": 42},
+			"catalogVersion": 2, "catalogSha256": digest,
+			"parameters": map[string]any{"queue": "Support", "ticketNumber": 42},
 		}
 	}
 
 	cases := map[string]map[string]any{
-		"unknown event":       {"event": "another-app.push.message"},
-		"other app":           {"app": "other"},
-		"unversioned request": {"catalogVersion": nil},
-		"wrong version":       {"catalogVersion": 1},
-		"missing argument":    {"parameters": map[string]any{"ticketNumber": 42}},
-		"extra argument":      {"parameters": map[string]any{"ticketNumber": 42, "queue": "Support", "subject": "x"}},
-		"wrong number type":   {"parameters": map[string]any{"ticketNumber": "42", "queue": "Support"}},
-		"out of range":        {"parameters": map[string]any{"ticketNumber": 10000, "queue": "Support"}},
-		"unapproved text":     {"parameters": map[string]any{"ticketNumber": 42, "queue": "arbitrary text"}},
-		"raw body":            {"body": "Override"},
-		"forced language":     {"lang": "fr"},
-		"silent arguments":    {"background": true},
+		"unknown event":              {"event": "another-app.push.message"},
+		"other app":                  {"app": "other"},
+		"unversioned request":        {"catalogVersion": nil},
+		"wrong version":              {"catalogVersion": 1},
+		"missing digest":             {"catalogSha256": ""},
+		"same version, wrong digest": {"catalogSha256": strings.Repeat("b", 64)},
+		"missing argument":           {"parameters": map[string]any{"ticketNumber": 42}},
+		"extra argument":             {"parameters": map[string]any{"ticketNumber": 42, "queue": "Support", "subject": "x"}},
+		"wrong number type":          {"parameters": map[string]any{"ticketNumber": "42", "queue": "Support"}},
+		"out of range":               {"parameters": map[string]any{"ticketNumber": 10000, "queue": "Support"}},
+		"unapproved text":            {"parameters": map[string]any{"ticketNumber": 42, "queue": "arbitrary text"}},
+		"raw body":                   {"body": "Override"},
+		"forced language":            {"lang": "fr"},
+		"silent arguments":           {"background": true},
 	}
 	for name, replacements := range cases {
 		t.Run(name, func(t *testing.T) {

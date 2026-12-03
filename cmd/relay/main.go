@@ -117,17 +117,19 @@ func buildApps(ctx context.Context, cfg *config.Config) (map[string]*server.App,
 			}
 		}
 		var catalog *localization.Catalog
+		var catalogSHA256 string
 		if ac.LocalizationCatalog != nil {
 			var err error
 			catalog, err = ac.LocalizationCatalog.Load()
 			if err != nil {
 				return nil, fmt.Errorf("app %s: %w", name, err)
 			}
+			catalogSHA256 = ac.LocalizationCatalog.SHA256
 		}
 		if set == nil && catalog == nil {
 			return nil, fmt.Errorf("app %s: set templates or localization_catalog", name)
 		}
-		app := &server.App{Templates: set, Localization: catalog, FreeText: ac.FreeText, Senders: map[string]push.Sender{},
+		app := &server.App{Templates: set, Localization: catalog, LocalizationSHA256: catalogSHA256, FreeText: ac.FreeText, Senders: map[string]push.Sender{},
 			ImageDomains: ac.ImageDomains, Media: ac.Media, OpenRegistration: ac.OpenRegistration,
 			Background: ac.Background, LiveUpdatesOff: !ac.LiveUpdatesOn()}
 		if ac.APNs != nil {
