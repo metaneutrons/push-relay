@@ -58,18 +58,20 @@ Done by hand with a go from the owner; the facts are in the infrastructure repos
 
 1. Folders and files on picard as above.
 2. Cloudflare tunnel `push-relay` with the ingress `push.metaneutrons.cc` to `http://relay:8080`, restricted to
-   `^/(v1/push(/batch)?|healthz)$` (add paths when a feature needs them; never route `/metrics`), proxied CNAME `push`,
+   `^/(v1/(push(/batch)?|register)|healthz)$` (add paths when a feature needs them; never route `/metrics`), proxied CNAME `push`,
    token in `.env` as `CLOUDFLARE_TUNNEL_TOKEN`.
 3. Network pinned to `10.200.4.0/24`; `check_subnet.py` refuses a subnet outside `10.200.0.0/16` in CI and one that
    another Docker network on picard uses before every deploy.
 4. Project created with the image of `v1.1.0-mn.1`: `ugos-cli --host 192.168.2.5 docker project-create --file <compose with the digest> push-relay`,
    then `project-start` twice (the first start leaves the containers in `Created`). After that the workflow updates it.
-5. `relay check`, then a key per server: `docker exec push-relay-relay-1 /relay keys add -app aidesk -name "<server>" -config /config/relay.yaml`
+5. For installations with a manually provisioned key: `docker exec push-relay-relay-1 /relay keys add -app aidesk -name "<server>" -config /config/relay.yaml`
    (shown once, keep it in fnox).
 
-Still to do: point the aidesk server at it (`PUSH_RELAY_URL=https://push.metaneutrons.cc`, `PUSH_RELAY_KEY`, remove
-`APNS_PRIVATE_KEY`) once an aidesk release contains the relay client, and get Apple to accept the APNs key (a probe with a
-fake device token currently answers `InvalidProviderToken`).
+## Hosted AIdesk service
+
+The optional hosted relay is free of charge and provided without support or an SLA. An AIdesk owner activates it in the server administration. The server registers a random installation identifier via `POST /v1/register` and stores its own bearer key. Manually issued keys remain valid.
+
+Public keys allow 200 pushes per UTC day and expire after 90 days of inactivity. Re-registration with an active installation identifier requires its current key. Registration address hashes expire after one day. The Cloudflare tunnel forwards the registration and push routes and the health check. Apply the versioned relay configuration to the mounted config file before opening the registration route on the tunnel. To suspend new registrations, use the relay registration kill switch. Existing keys continue to work.
 
 ## Verified
 
