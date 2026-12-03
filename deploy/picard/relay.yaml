@@ -11,10 +11,18 @@ limits:
   daily_quota: 0           # pushes per key per UTC day, 0 = unlimited
 
 registration:
-  closed: true             # every server key is added by hand: relay keys add -app aidesk -name "<server>"
+  closed: false
+  rotation_needs_key: true
+  daily_quota: 200         # per public installation key per UTC day
+  new_keys_per_hour: 50    # across all public registrations
+  client_ip_header: CF-Connecting-IP  # only cloudflared reaches the relay
+  per_ip_per_minute: 10
+  ip_retention_days: 1
+  unused_days: 90
 
 apps:
   aidesk:
+    open_registration: true
     background: true       # silent wake-ups ("workspace.changed"), no text reaches the phone
     live_updates: false    # aidesk has no Live Activities
     templates: /config/templates/aidesk.yaml
