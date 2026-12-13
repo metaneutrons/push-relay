@@ -1,6 +1,6 @@
 # push-relay on picard
 
-The relay of the metaneutrons apps (first the aidesk Apple apps), reached at `https://push.metaneutrons.cc`. It holds the
+The relay of the metaneutrons apps (first the PostAIngang Apple apps), reached at `https://push.metaneutrons.cc`. It holds the
 APNs key; the servers that use it only hold a key of their own for the relay. This directory is what the Forgejo
 workflows run; the relay itself is the code of this repository.
 
@@ -9,7 +9,7 @@ workflows run; the relay itself is the code of this repository.
 | `compose.yaml` | The compose project `push-relay` (relay and Cloudflare tunnel). `PUSH_RELAY_IMAGE` is replaced by the workflow |
 | `check_subnet.py` | Guard for the pinned subnet (static in CI, live against picard before a deploy) |
 | `relay.yaml` | The relay configuration, no secret in it |
-| `aidesk` catalog pin in `relay.yaml` | The AIdesk-owned message keys and translations |
+| `aidesk` catalog pin in `relay.yaml` | The PostAIngang-owned message keys and translations |
 
 ## Where things are
 
@@ -21,13 +21,13 @@ On picard, `/volume1/docker/push-relay` (owner `fabian:admin`):
 
 ```
 config/relay.yaml            from deploy/picard/relay.yaml
-config/catalogs/aidesk-v1-a757761b.json   staged from the pinned AIdesk commit
+config/catalogs/postaingang-v1-76903acd.json   staged from the pinned PostAIngang commit
 secrets/apns/AuthKey_6X3W27J39K.p8   the APNs key (mode 600), from fnox AIDESK_APNS_PRIVATE_KEY
 data/                        relay.db (SQLite: the keys of the servers, quotas)
 .env                         CLOUDFLARE_TUNNEL_TOKEN (mode 600)
 ```
 
-Stage the catalog with `relay stage-catalog -app aidesk -config <deployment-config>` on a host with Git before copying the verified file into the mounted config directory. Set `localization_catalog.file` to an absolute staging path when running locally. Keep the configured repository, commit, path and SHA-256 identical. Run `relay check` against the final mounted configuration before starting the new relay. Activate this config with the AIdesk backend and Apple app that use the same pin.
+Stage the catalog with `relay stage-catalog -app aidesk -config <deployment-config>` on a host with Git before copying the verified file into the mounted config directory. Set `localization_catalog.file` to an absolute staging path when running locally. Keep the configured repository, commit, path and SHA-256 identical. Run `relay check` against the final mounted configuration before starting the new relay. Activate this config with the PostAIngang backend and Apple app that use the same pin.
 
 ## Release
 
@@ -69,12 +69,14 @@ Done by hand with a go from the owner; the facts are in the infrastructure repos
 5. For installations with a manually provisioned key: `docker exec push-relay-relay-1 /relay keys add -app aidesk -name "<server>" -config /config/relay.yaml`
    (shown once, keep it in fnox).
 
-## Hosted AIdesk service
+## Hosted PostAIngang service
 
-The optional hosted relay is free of charge and provided without support or an SLA. An AIdesk owner activates it in the server administration. The server registers a random installation identifier via `POST /v1/register` and stores its own bearer key. Manually issued keys remain valid.
+The optional hosted relay is free of charge and provided without support or an SLA. An PostAIngang owner activates it in the server administration. The server registers a random installation identifier via `POST /v1/register` and stores its own bearer key. Manually issued keys remain valid.
 
 Public keys allow 200 pushes per UTC day and expire after 90 days of inactivity. Re-registration with an active installation identifier requires its current key. Registration address hashes expire after one day. The Cloudflare tunnel forwards the registration and push routes and the health check. Apply the versioned relay configuration to the mounted config file before opening the registration route on the tunnel. To suspend new registrations, use the relay registration kill switch. Existing keys continue to work.
 
 ## Verified
 
 On 2026-12-02 the workflow "Deploy to picard" ran once with `1.1.0-mn.1` (the version that was already running): it checked the subnet against the live Docker networks, updated the project, found the container on the release digest and `https://push.metaneutrons.cc/healthz` at 200, and moved the registry tag `picard-verified`. A deployment of a different version and the rollback path (a failed check puts `picard-verified` back) have not been exercised.
+
+The PostAIngang app keeps the existing relay application key `aidesk` and APNs topic `cc.metaneutrons.aidesk`. Activate the staged catalog at the same time as the corresponding backend release. The relay rejects a different digest.

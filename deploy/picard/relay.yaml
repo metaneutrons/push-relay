@@ -23,13 +23,13 @@ registration:
 apps:
   aidesk:
     open_registration: true
-    live_updates: false    # aidesk has no Live Activities
+    live_updates: false    # PostAIngang has no Live Activities
     localization_catalog:
-      file: /config/catalogs/aidesk-v1-a757761b.json
-      repository: https://github.com/metaneutrons/aidesk.git
-      commit: 86e407f2ee6510b446f01442fd74a9311c18a0ba
+      file: /config/catalogs/postaingang-v1-76903acd.json
+      repository: https://github.com/metaneutrons/postaingang.git
+      commit: 1e554fada0280e253c7cd1741258ab807fa066b4
       path: config/apple-push-catalog.json
-      sha256: a757761b4f1c6e945a10a4df5c9a1f6efe35f836120318b9c0822fc768a515f7
+      sha256: 76903acdd6269893fbb11b619ba7953cb785e748a2e63b0915fb2c0478f37120
     apns:
       bundle_id: cc.metaneutrons.aidesk
       team_id: 898G35U5LW
