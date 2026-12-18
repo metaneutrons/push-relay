@@ -24,14 +24,24 @@ apps:
   aidesk:
     open_registration: true
     live_updates: false    # PostAIngang has no Live Activities
+    android_data_only_alerts: true
     localization_catalog:
-      file: /config/catalogs/postaingang-v1-76903acd.json
+      file: /config/catalogs/postaingang-v2-59eff2d8.json
       repository: https://github.com/metaneutrons/postaingang.git
-      commit: 1e554fada0280e253c7cd1741258ab807fa066b4
+      commit: 3eb88ab3cdf8981c69fe6a96b2439f6f25af63cd
       path: config/apple-push-catalog.json
-      sha256: 76903acdd6269893fbb11b619ba7953cb785e748a2e63b0915fb2c0478f37120
+      sha256: 59eff2d887e6468bcfa70200c5ab2f7e819c6d2973e022dda5f5d1dd02889109
+    compatible_localization_catalogs:
+      - file: /config/catalogs/postaingang-v1-76903acd.json
+        repository: https://github.com/metaneutrons/postaingang.git
+        commit: 1e554fada0280e253c7cd1741258ab807fa066b4
+        path: config/apple-push-catalog.json
+        sha256: 76903acdd6269893fbb11b619ba7953cb785e748a2e63b0915fb2c0478f37120
     apns:
       bundle_id: cc.metaneutrons.aidesk
       team_id: 898G35U5LW
       key_id: 6X3W27J39K
       key_file: /secrets/apns/AuthKey_6X3W27J39K.p8
+    fcm:
+      project_id: postaingang-push-2026
+      credentials_file: /secrets/fcm/postaingang.json

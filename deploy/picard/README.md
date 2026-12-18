@@ -21,13 +21,15 @@ On picard, `/volume1/docker/push-relay` (owner `fabian:admin`):
 
 ```
 config/relay.yaml            from deploy/picard/relay.yaml
-config/catalogs/postaingang-v1-76903acd.json   staged from the pinned PostAIngang commit
+config/catalogs/postaingang-v1-76903acd.json   prior pinned PostAIngang catalog
+config/catalogs/postaingang-v2-59eff2d8.json   Android-enabled catalog
 secrets/apns/AuthKey_6X3W27J39K.p8   the APNs key (mode 600), from fnox AIDESK_APNS_PRIVATE_KEY
+secrets/fcm/postaingang.json               dedicated FCM sender credentials (mode 600), from fnox POSTAINGANG_FCM_RELAY_CREDENTIALS
 data/                        relay.db (SQLite: the keys of the servers, quotas)
 .env                         CLOUDFLARE_TUNNEL_TOKEN (mode 600)
 ```
 
-Stage the catalog with `relay stage-catalog -app aidesk -config <deployment-config>` on a host with Git before copying the verified file into the mounted config directory. Set `localization_catalog.file` to an absolute staging path when running locally. Keep the configured repository, commit, path and SHA-256 identical. Run `relay check` against the final mounted configuration before starting the new relay. Activate this config with the PostAIngang backend and Apple app that use the same pin.
+Stage the catalog with `relay stage-catalog -app aidesk -config <deployment-config>` on a host with Git before copying the verified file into the mounted config directory. Set `localization_catalog.file` and each `compatible_localization_catalogs[].file` to absolute staging paths when running locally. Keep the configured repository, commit, path and SHA-256 identical. Run `relay check` against the final mounted configuration before starting the new relay. Activate this config with the PostAIngang backend and Apple app that use the same pin.
 
 ## Release
 
