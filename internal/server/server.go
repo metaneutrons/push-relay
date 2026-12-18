@@ -63,6 +63,8 @@ type App struct {
 	OpenRegistration bool
 	// Background: servers may send silent pushes ("background": true) that only wake the app.
 	Background bool
+	// AndroidDataOnlyAlerts sends Android alerts as high-priority data for client rendering.
+	AndroidDataOnlyAlerts bool
 	// LiveUpdatesOff refuses live updates (config live_updates: false). The zero value keeps them on, as before.
 	LiveUpdatesOff bool
 }
@@ -650,7 +652,7 @@ func (s *Server) process(ctx context.Context, key store.Key, req Request) (push.
 		Title: title, Body: body, BodyKey: bodyKey, BodyArgs: bodyArgs,
 		Event: req.Event, ID: req.ID, Category: category, Server: req.Server,
 		Level: req.Level, Silent: req.Sound == "none", Thread: req.Thread, Collapse: req.Collapse, TTL: req.TTL, Image: req.Image,
-		Background: req.Background,
+		Background: req.Background, AndroidDataOnly: req.Platform == "android" && app.AndroidDataOnlyAlerts,
 	})
 	// A device that went away is a normal outcome, not a failure of the relay.
 	if err := held.record(func() error { return s.Store.Record(key.ID, now, res.Status != push.Failed) }); err != nil {

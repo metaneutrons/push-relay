@@ -125,6 +125,19 @@ func TestServerHostIsPassedThrough(t *testing.T) {
 	}
 }
 
+func TestAndroidClientRenderedAlertsAreAppSpecific(t *testing.T) {
+	e := setup(t, defaults)
+	e.s.Apps["tipsarr"].AndroidDataOnlyAlerts = true
+	r := good()
+	r["platform"], r["token"] = "android", andTok
+	if response, _ := e.post(t, "/v1/push", e.key, r); response.StatusCode != 200 || len(e.andr.got) != 1 || !e.andr.got[0].AndroidDataOnly {
+		t.Fatalf("Android alert was not sent in data-only mode")
+	}
+	if response, _ := e.post(t, "/v1/push", e.key, good()); response.StatusCode != 200 || len(e.ios.got) != 1 || e.ios.got[0].AndroidDataOnly {
+		t.Fatalf("APNs alert must remain unchanged")
+	}
+}
+
 func TestAndroidRoutesToFCM(t *testing.T) {
 	e := setup(t, defaults)
 	r := good()

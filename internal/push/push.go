@@ -30,6 +30,8 @@ type Message struct {
 	// Background: a silent push that wakes the app so it can fetch from its own server (APNs push type
 	// background, content-available; FCM data-only). No text at all; Title, Body and presentation are unused.
 	Background bool
+	// AndroidDataOnly delivers an alert for local presentation by Android; it does not affect APNs.
+	AndroidDataOnly bool
 }
 
 // Live is the state of a followed request: an enum and numbers only, never free text.

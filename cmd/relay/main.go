@@ -131,7 +131,7 @@ func buildApps(ctx context.Context, cfg *config.Config) (map[string]*server.App,
 		}
 		app := &server.App{Templates: set, Localization: catalog, LocalizationSHA256: catalogSHA256, FreeText: ac.FreeText, Senders: map[string]push.Sender{},
 			ImageDomains: ac.ImageDomains, Media: ac.Media, OpenRegistration: ac.OpenRegistration,
-			Background: ac.Background, LiveUpdatesOff: !ac.LiveUpdatesOn()}
+			Background: ac.Background, AndroidDataOnlyAlerts: ac.AndroidDataOnlyAlerts, LiveUpdatesOff: !ac.LiveUpdatesOn()}
 		if ac.APNs != nil {
 			pem, err := os.ReadFile(ac.APNs.KeyFile)
 			if err != nil {

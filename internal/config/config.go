@@ -81,6 +81,8 @@ type App struct {
 	// Background lets this app's servers send silent pushes (`"background": true`) that only wake the app.
 	// Off by default. They carry no text, so public keys may send them too.
 	Background bool `yaml:"background"`
+	// AndroidDataOnlyAlerts lets the app enforce per-server opt-in and render alerts on its own.
+	AndroidDataOnlyAlerts bool `yaml:"android_data_only_alerts"`
 	// LiveUpdates allows live updates ("event": "live") for this app. On when absent, as before;
 	// `live_updates: false` refuses them, for apps that have no Live Activity or ongoing notification.
 	LiveUpdates *bool `yaml:"live_updates"`

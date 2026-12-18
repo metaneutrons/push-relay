@@ -83,7 +83,11 @@ Live updates are on for every app unless its config says `live_updates: false`; 
 
 Live updates have their own daily quota, apart from alerts: `registration.live_daily_quota` (2000) for public keys, `limits.live_daily_quota` (0 = unlimited) for manual keys. Running out answers `quota_exceeded` with `error: "daily live quota reached"`; alerts still go. A relay older than v1.1.0 rejects the `live` field with 400.
 
-### Background pushes
+#### Client-rendered Android alerts
+
+An app can set `android_data_only_alerts: true` in its configuration. Ordinary Android alerts then use FCM data-only delivery with the configured alert priority and TTL and without a system-rendered notification payload. The `event`, `id`, `server` and approved localization fields (`title`, `body_loc_key`, `body_loc_args`, or permitted `body`) are available to the client. The app decides whether its local account has opted in, resolves the event to authorized content on its own server, and renders the alert itself. Other apps, APNs, background wake-ups and live updates keep their existing behavior. Distinct alerts are not collapsed by default.
+
+## Background pushes
 
 For apps with `background: true` (off by default). A silent push that only wakes the app, so it can fetch what changed from its own server: nothing is shown and no sound plays. Same endpoints (`/v1/push`, `/v1/push/batch`), with `"background": true`:
 

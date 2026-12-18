@@ -169,7 +169,7 @@ type backgroundMessage struct {
 
 type backgroundAndroid struct {
 	Priority    string `json:"priority"`
-	CollapseKey string `json:"collapse_key"`
+	CollapseKey string `json:"collapse_key,omitempty"`
 	TTL         string `json:"ttl"`
 }
 
@@ -181,6 +181,36 @@ func buildBackground(m push.Message) []byte {
 	body, _ := json.Marshal(backgroundBody{Message: backgroundMessage{Token: m.Token, Data: d,
 		// One collapse key: a device that was offline gets one wake-up, not one per change.
 		Android: backgroundAndroid{Priority: "normal", CollapseKey: "background", TTL: "86400s"}}})
+	return body
+}
+
+// buildDataAlert retains the event and server identity while allowing an opted-in Android app
+// to decide whether to show and enrich the alert. The Android notification payload is omitted.
+func buildDataAlert(m push.Message, a android) []byte {
+	d := data(m)
+	if m.BodyKey != "" {
+		d["body_loc_key"] = m.BodyKey
+		if len(m.BodyArgs) > 0 {
+			args, _ := json.Marshal(m.BodyArgs)
+			d["body_loc_args"] = string(args)
+		}
+	} else if m.Body != "" {
+		d["body"] = m.Body
+	}
+	if m.Title != "" {
+		d["title"] = m.Title
+	}
+	if m.Category != "" {
+		d["channel"] = m.Category
+	}
+	if m.Image != "" {
+		d["image"] = m.Image
+	}
+	if m.Level != "" {
+		d["level"] = m.Level
+	}
+	body, _ := json.Marshal(backgroundBody{Message: backgroundMessage{Token: m.Token, Data: d,
+		Android: backgroundAndroid{Priority: a.Priority, CollapseKey: a.CollapseKey, TTL: a.TTL}}})
 	return body
 }
 
@@ -201,6 +231,8 @@ func (c *Client) Send(ctx context.Context, m push.Message) push.Result {
 		body = buildLive(m)
 	} else if m.Background {
 		body = buildBackground(m)
+	} else if m.AndroidDataOnly {
+		body = buildDataAlert(m, a)
 	}
 	url := fmt.Sprintf("%s/v1/projects/%s/messages:send", c.base, c.project)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))

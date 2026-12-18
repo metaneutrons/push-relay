@@ -41,6 +41,39 @@ func TestSendPayload(t *testing.T) {
 	}
 }
 
+func TestDataOnlyAlert(t *testing.T) {
+	var body map[string]map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+	res := NewWithClient("project", srv.URL, srv.Client()).Send(context.Background(), push.Message{
+		Token: "token", Event: "desk.push.new_ticket", ID: "synthetic", Server: "desk.example.org",
+		Title: "Desk", BodyKey: "push_new_ticket", BodyArgs: []string{"42"}, AndroidDataOnly: true,
+	})
+	if res.Status != push.Sent {
+		t.Fatalf("%v", res)
+	}
+	m := body["message"]
+	android := m["android"].(map[string]any)
+	data := m["data"].(map[string]any)
+	if _, present := m["notification"]; present {
+		t.Fatal("data-only alert must be rendered by the client")
+	}
+	if _, present := android["notification"]; present {
+		t.Fatal("Android notification must also be omitted")
+	}
+	if android["priority"] != "high" || data["event"] != "desk.push.new_ticket" || data["server"] != "desk.example.org" ||
+		data["id"] != "synthetic" || data["body_loc_key"] != "push_new_ticket" || data["body_loc_args"] != `["42"]` {
+		t.Fatalf("unexpected payload %v", body)
+	}
+	if _, present := android["collapse_key"]; present {
+		t.Fatal("distinct alerts must not collapse by default")
+	}
+}
+
 func TestErrorMapping(t *testing.T) {
 	cases := []struct {
 		status int
