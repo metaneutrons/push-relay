@@ -129,7 +129,15 @@ func buildApps(ctx context.Context, cfg *config.Config) (map[string]*server.App,
 		if set == nil && catalog == nil {
 			return nil, fmt.Errorf("app %s: set templates or localization_catalog", name)
 		}
-		app := &server.App{Templates: set, Localization: catalog, LocalizationSHA256: catalogSHA256, FreeText: ac.FreeText, Senders: map[string]push.Sender{},
+		compatible := make(map[string]*localization.Catalog, len(ac.CompatibleCatalogs))
+		for _, source := range ac.CompatibleCatalogs {
+			previous, err := source.Load()
+			if err != nil {
+				return nil, fmt.Errorf("app %s compatible catalog: %w", name, err)
+			}
+			compatible[source.SHA256] = previous
+		}
+		app := &server.App{Templates: set, Localization: catalog, LocalizationSHA256: catalogSHA256, CompatibleCatalogs: compatible, FreeText: ac.FreeText, Senders: map[string]push.Sender{},
 			ImageDomains: ac.ImageDomains, Media: ac.Media, OpenRegistration: ac.OpenRegistration,
 			Background: ac.Background, AndroidDataOnlyAlerts: ac.AndroidDataOnlyAlerts, LiveUpdatesOff: !ac.LiveUpdatesOn()}
 		if ac.APNs != nil {
@@ -169,11 +177,13 @@ func stageCatalog(path, app string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	source := cfg.Apps[app].LocalizationCatalog
-	if err := source.Stage(ctx); err != nil {
-		return err
+	sources := append([]localization.Source{*cfg.Apps[app].LocalizationCatalog}, cfg.Apps[app].CompatibleCatalogs...)
+	for _, source := range sources {
+		if err := source.Stage(ctx); err != nil {
+			return err
+		}
+		fmt.Printf("Staged catalog for %s from %s at %s\n", app, source.Commit, source.File)
 	}
-	fmt.Printf("Staged catalog for %s from %s at %s\n", app, source.Commit, source.File)
 	return nil
 }
 

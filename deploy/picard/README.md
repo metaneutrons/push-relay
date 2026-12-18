@@ -79,4 +79,4 @@ Public keys allow 200 pushes per UTC day and expire after 90 days of inactivity.
 
 On 2026-12-02 the workflow "Deploy to picard" ran once with `1.1.0-mn.1` (the version that was already running): it checked the subnet against the live Docker networks, updated the project, found the container on the release digest and `https://push.metaneutrons.cc/healthz` at 200, and moved the registry tag `picard-verified`. A deployment of a different version and the rollback path (a failed check puts `picard-verified` back) have not been exercised.
 
-The PostAIngang app keeps the existing relay application key `aidesk` and APNs topic `cc.metaneutrons.aidesk`. Activate the staged catalog at the same time as the corresponding backend release. The relay rejects a different digest.
+The PostAIngang app keeps the existing relay application key `aidesk` and APNs topic `cc.metaneutrons.aidesk`. For a rolling upgrade, stage the new catalog and retain the prior source in `compatible_localization_catalogs`. The relay accepts only explicit version-and-digest pins, allowing already deployed backends to keep delivering notifications during the upgrade.

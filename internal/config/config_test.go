@@ -73,3 +73,24 @@ func TestLiveUpdatesOnUnlessTurnedOff(t *testing.T) {
 		t.Fatalf("x %v y %v z %v", c.Apps["x"].LiveUpdatesOn(), c.Apps["y"].LiveUpdatesOn(), c.Apps["z"].LiveUpdatesOn())
 	}
 }
+
+func TestCompatibleCatalogPins(t *testing.T) {
+	pin := func(file, digest string) string {
+		return "{file: /config/" + file + ", repository: https://example.org/desk.git, commit: " + strings.Repeat("a", 40) + ", path: catalog.json, sha256: " + digest + "}"
+	}
+	base := "apps:\n  x:\n" + apns
+	primary := pin("new.json", strings.Repeat("b", 64))
+	previous := pin("old.json", strings.Repeat("c", 64))
+	if err := load(t, base+"    localization_catalog: "+primary+"\n    compatible_localization_catalogs: ["+previous+"]\n"); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{
+		base + "    compatible_localization_catalogs: [" + previous + "]\n",
+		base + "    localization_catalog: " + primary + "\n    compatible_localization_catalogs: [" + primary + "]\n",
+		base + "    localization_catalog: " + primary + "\n    compatible_localization_catalogs: [" + pin("new.json", strings.Repeat("d", 64)) + "]\n",
+	} {
+		if err := load(t, body); err == nil {
+			t.Fatal("invalid compatible catalog configuration accepted")
+		}
+	}
+}

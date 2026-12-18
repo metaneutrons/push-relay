@@ -64,10 +64,11 @@ type Limits struct {
 }
 
 type App struct {
-	APNs                *APNs                `yaml:"apns"`
-	FCM                 *FCM                 `yaml:"fcm"`
-	Templates           string               `yaml:"templates"` // optional file, replaces the built-in texts
-	LocalizationCatalog *localization.Source `yaml:"localization_catalog"`
+	APNs                *APNs                 `yaml:"apns"`
+	FCM                 *FCM                  `yaml:"fcm"`
+	Templates           string                `yaml:"templates"` // optional file, replaces the built-in texts
+	LocalizationCatalog *localization.Source  `yaml:"localization_catalog"`
+	CompatibleCatalogs  []localization.Source `yaml:"compatible_localization_catalogs"`
 	// FreeText lets this app's servers send their own alert title and body (templates stay the fallback).
 	// Off by default: only for apps whose servers you trust, since the text reaches the phones as is.
 	FreeText bool `yaml:"free_text"`
@@ -181,6 +182,22 @@ func (c *Config) validate() error {
 		if a.LocalizationCatalog != nil {
 			if err := a.LocalizationCatalog.Validate(); err != nil {
 				return fmt.Errorf("config: app %q: %w", name, err)
+			}
+		}
+		if len(a.CompatibleCatalogs) > 0 && a.LocalizationCatalog == nil {
+			return fmt.Errorf("config: app %q requires localization_catalog before compatible catalogs", name)
+		}
+		if a.LocalizationCatalog != nil {
+			seen := map[string]bool{a.LocalizationCatalog.SHA256: true}
+			files := map[string]bool{a.LocalizationCatalog.File: true}
+			for _, source := range a.CompatibleCatalogs {
+				if err := source.Validate(); err != nil {
+					return fmt.Errorf("config: app %q compatible catalog: %w", name, err)
+				}
+				if seen[source.SHA256] || files[source.File] {
+					return fmt.Errorf("config: app %q has duplicate catalog digest or file", name)
+				}
+				seen[source.SHA256], files[source.File] = true, true
 			}
 		}
 		for _, d := range a.ImageDomains {

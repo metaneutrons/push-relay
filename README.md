@@ -165,7 +165,7 @@ go run ./cmd/relay stage-catalog -config /config/relay.yaml -app desk
 go run ./cmd/relay check -config /config/relay.yaml
 ```
 
-The staging command fetches only the pinned commit, extracts the file without running repository code, verifies the digest and parses the catalog before replacing the local file. At runtime, both `serve` and `check` load that local file and verify its digest again. A missing file, unexpected digest or invalid catalog stops startup. Promote the config and matching catalog together. Changing the catalog means reviewing and updating the pin. Push requests and normal startup never contact Git.
+The staging command fetches only the pinned commit, extracts the file without running repository code, verifies the digest and parses the catalog before replacing the local file. At runtime, both `serve` and `check` load that local file and verify its digest again. A missing file, unexpected digest or invalid catalog stops startup. Promote the config and matching catalog together. Changing the catalog means reviewing and updating the pin. For rolling upgrades, set `compatible_localization_catalogs` to a list of additional sources with the same fields as `localization_catalog`. The staging command stages every configured source. The relay selects exactly the supplied SHA-256 and version; each event and parameter must be valid in that specific catalog. Remove obsolete pins after installations have upgraded. Push requests and normal startup never contact Git.
 
 ### Open registration (v0.4.0)
 

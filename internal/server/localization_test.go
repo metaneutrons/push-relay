@@ -100,3 +100,42 @@ func TestLocalizedAlertUsesItsAppCatalogAndValidatesPublicArguments(t *testing.T
 		t.Fatal("legacy template did not keep its original behavior")
 	}
 }
+
+func TestPinnedCatalogRollover(t *testing.T) {
+	e := regEnv(t, config.Registration{DailyQuota: 20})
+	oldCatalog, err := localization.Parse([]byte(`{"version":1,"title":"Old label","messages":{"desk.push.new_ticket":{"en":"New ticket"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newCatalog, err := localization.Parse([]byte(`{"version":2,"title":"New label","messages":{"desk.push.new_ticket":{"en":"New ticket"},"desk.push.additional":{"en":"Additional"}},"androidKeys":{"desk.push.new_ticket":"push_new_ticket","desk.push.additional":"push_additional"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldDigest, newDigest := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	app := e.s.Apps["tipsarr"]
+	app.Localization, app.LocalizationSHA256 = newCatalog, newDigest
+	app.CompatibleCatalogs = map[string]*localization.Catalog{oldDigest: oldCatalog}
+	registered, result := e.post(t, "/v1/register", "", regBody(inst1))
+	if registered.StatusCode != http.StatusCreated {
+		t.Fatalf("register: %d", registered.StatusCode)
+	}
+	key := result["key"].(string)
+	for _, c := range []struct {
+		platform, token, digest, event string
+		version, status                int
+	}{
+		{"ios", iosTok, oldDigest, "desk.push.new_ticket", 1, http.StatusOK},
+		{"android", andTok, newDigest, "desk.push.new_ticket", 2, http.StatusOK},
+		{"ios", iosTok, oldDigest, "desk.push.additional", 1, http.StatusBadRequest},
+		{"ios", iosTok, oldDigest, "desk.push.new_ticket", 2, http.StatusBadRequest},
+		{"ios", iosTok, strings.Repeat("c", 64), "desk.push.new_ticket", 1, http.StatusBadRequest},
+	} {
+		resp, _ := e.post(t, "/v1/push", key, map[string]any{"platform": c.platform, "token": c.token, "event": c.event, "id": "42", "catalogVersion": c.version, "catalogSha256": c.digest})
+		if resp.StatusCode != c.status {
+			t.Fatalf("%+v: status %d", c, resp.StatusCode)
+		}
+	}
+	if len(e.ios.got) != 1 || e.ios.got[0].Title != "Old label" || len(e.andr.got) != 1 || e.andr.got[0].Title != "New label" || e.andr.got[0].BodyKey != "push_new_ticket" {
+		t.Fatal("catalog selection must be exact and isolated")
+	}
+}

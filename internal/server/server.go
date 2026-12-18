@@ -54,6 +54,7 @@ type App struct {
 	Templates          *templates.Set
 	Localization       *localization.Catalog
 	LocalizationSHA256 string
+	CompatibleCatalogs map[string]*localization.Catalog
 	FreeText           bool // the request may carry its own title and body, and level/sound/thread/collapse/ttl
 	Senders            map[string]push.Sender
 	// ImageDomains: hosts an `image` URL may use ("cdn.example.org" or "*.example.org"). Media: may upload images.
@@ -394,17 +395,21 @@ func (s *Server) validate(key store.Key, req *Request) (*App, *httpError) {
 	if req.Server != "" && !serverRe.MatchString(req.Server) {
 		return nil, &httpError{http.StatusBadRequest, "invalid server"}
 	}
-	localized := app.Localization.Has(req.Event)
+	localized := app.hasLocalizedEvent(req.Event)
 	if !localized || req.Live != nil || req.Background {
 		if req.CatalogVersion != nil || req.CatalogSHA256 != "" || req.Parameters != nil {
 			return nil, &httpError{http.StatusBadRequest, "catalog identity and parameters require a localized alert"}
 		}
 	} else {
-		if req.CatalogVersion == nil || *req.CatalogVersion != app.Localization.Version {
+		catalog := app.catalogForDigest(req.CatalogSHA256)
+		if catalog == nil {
+			return nil, &httpError{http.StatusBadRequest, "localization catalog digest mismatch"}
+		}
+		if req.CatalogVersion == nil || *req.CatalogVersion != catalog.Version {
 			return nil, &httpError{http.StatusBadRequest, "localization catalog version mismatch"}
 		}
-		if req.CatalogSHA256 == "" || req.CatalogSHA256 != app.LocalizationSHA256 {
-			return nil, &httpError{http.StatusBadRequest, "localization catalog digest mismatch"}
+		if !catalog.Has(req.Event) {
+			return nil, &httpError{http.StatusBadRequest, "unknown event in localization catalog"}
 		}
 		if req.Title != "" || req.Body != "" || req.Lang != "" {
 			return nil, &httpError{http.StatusBadRequest, "localized alerts use the device language and catalog text"}
@@ -436,6 +441,26 @@ func (s *Server) validate(key store.Key, req *Request) (*App, *httpError) {
 		return nil, herr
 	}
 	return app, nil
+}
+
+// catalogForDigest selects only a configured immutable catalog identity.
+func (a *App) catalogForDigest(digest string) *localization.Catalog {
+	if digest != "" && digest == a.LocalizationSHA256 {
+		return a.Localization
+	}
+	return a.CompatibleCatalogs[digest]
+}
+
+func (a *App) hasLocalizedEvent(event string) bool {
+	if a.Localization.Has(event) {
+		return true
+	}
+	for _, catalog := range a.CompatibleCatalogs {
+		if catalog.Has(event) {
+			return true
+		}
+	}
+	return false
 }
 
 // freeText: public keys (open registration) always get the templates, whatever the app allows.
@@ -592,16 +617,16 @@ func (s *Server) process(ctx context.Context, key store.Key, req Request) (push.
 	}
 	var title, body, category, bodyKey string
 	var bodyArgs []string
-	if app.Localization.Has(req.Event) && !req.Background {
+	if catalog := app.catalogForDigest(req.CatalogSHA256); catalog.Has(req.Event) && !req.Background {
 		var err error
-		bodyKey, bodyArgs, err = app.Localization.Resolve(req.Event, req.Platform, req.Parameters)
+		bodyKey, bodyArgs, err = catalog.Resolve(req.Event, req.Platform, req.Parameters)
 		if err != nil {
 			return push.Result{}, &httpError{http.StatusBadRequest, err.Error()}
 		}
-		title, category = app.Localization.Title, app.Localization.Category
+		title, category = catalog.Title, catalog.Category
 	} else {
 		text, eventCategory, ok := app.Templates.Lookup(req.Event, req.Lang)
-		if !ok && !(req.Background && app.Localization.Has(req.Event)) {
+		if !ok && !(req.Background && app.hasLocalizedEvent(req.Event)) {
 			return push.Result{}, &httpError{http.StatusBadRequest, "unknown event"}
 		}
 		category = eventCategory
